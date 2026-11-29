@@ -6,8 +6,9 @@
 //      pinned board lists every upcoming 8+ play in start-time order (edited in place).
 //   3. Daily login check: starts the "Check Action Network login" GitHub workflow.
 //
-//   4. Filtered feed: a second channel that only gets plays matching your own sports and minimum
-//      moves (e.g. NCAAF 13+). Set it with buttons in a private chat with the bot (/settings).
+//   4. Filtered feeds: up to two more channels that only get plays matching their own sports and
+//      minimum moves (e.g. NCAAF 13+ and NCAAF 11+). Set them with buttons in a private chat with
+//      the bot (/settings).
 //
 // Settings → Variables and Secrets:
 //   GH_TOKEN            secret  fine-grained GitHub token: sharp-tracker only, "Actions: Read and write"
@@ -15,6 +16,7 @@
 //   TELEGRAM_BOT_TOKEN  secret  from @BotFather
 //   TELEGRAM_CHAT_ID    text    the channel: "@yourchannel" (public) or its -100... id (private)
 //   FEED_CHAT_ID        text    the filtered-feed channel (same format); optional
+//   FEED2_CHAT_ID       text    a second filtered-feed channel with its own settings; optional
 //   TELEGRAM_ADMIN_ID   text    Telegram user ids allowed to change the filter, comma-separated (the bot tells each person theirs)
 // Bindings → KV namespace:  variable name ALERTS
 // Settings → Triggers → Cron Triggers (all four):
@@ -32,7 +34,7 @@ const SITE_URL = 'https://justinyang597.github.io/sharp-tracker/';
 const MIN_GAP_MS = 90 * 1000;
 const ALERT_MOVES = 8;
 const WORKER_URL = 'https://sharp-tracker-refresh.justinyaang.workers.dev';
-const VERSION = 'feed-2'; // shown on /status, to confirm which code is deployed
+const VERSION = 'feed-3'; // shown on /status, to confirm which code is deployed
 
 const GROUPS = {
   '*/3 * * * *': { name: 'football', leagues: ['nfl', 'ncaaf'] },
@@ -233,10 +235,13 @@ function hotPlays(league, game, now, minMoves = ALERT_MOVES) {
 
 async function poll(env, group) {
   const now = Date.now();
-  // The filtered feed may want plays below 8 (it can go down to 5), so pull down to its minimum.
-  const feed = await getFeed(env);
-  const feedOn = feed.on && !!env.FEED_CHAT_ID && group.leagues.some((lg) => feed.sports.includes(lg));
-  const pullMin = feedOn ? Math.min(ALERT_MOVES, feed.min) : ALERT_MOVES;
+  // The filtered feeds may want plays below 8 (they can go down to 5), so pull down to their lowest minimum.
+  const feeds = [];
+  for (const F of FEEDS) {
+    const f = await getFeed(env, F);
+    if (f.on && env[F.chat] && group.leagues.some((lg) => f.sports.includes(lg))) feeds.push([F, f]);
+  }
+  const pullMin = Math.min(ALERT_MOVES, ...feeds.map(([, f]) => f.min));
   const days = [etDate(new Date(now)), etDate(new Date(now + 864e5))].map((d) => d.replace(/-/g, ''));
   const plays = [];
   let seen = 0, withPro = 0;
@@ -274,8 +279,8 @@ async function poll(env, group) {
   plays.length = 0;
   plays.push(...unique.filter((p) => p.steam + p.rlm >= ALERT_MOVES)); // the main channel: 8+
 
-  // 0. The filtered feed (its own channel, its own memory of what it already posted).
-  if (feedOn) await postFeed(env, group, feed, unique, now);
+  // 0. The filtered feeds (each its own channel, its own memory of what it already posted).
+  for (const [F, f] of feeds) await postFeed(env, group, F, f, unique, now);
 
   // 1. New plays (never posted before) go out as one post, grouped by day, earliest first.
   //    Remembered per group until two days after the game.
@@ -318,19 +323,23 @@ async function poll(env, group) {
   console.log(JSON.stringify(status));
 }
 
-// ---------- Filtered feed (second channel) ----------
+// ---------- Filtered feeds (extra channels) ----------
 const FEED_SPORTS = ['ncaaf', 'nfl', 'ncaab', 'nba', 'nhl', 'mlb'];
-const FEED_DEFAULT = { sports: ['ncaaf'], min: 13, on: true };
 const FEED_MIN = 5, FEED_MAX = 40;
+// Each feed: its channel variable, where its settings and posted plays are kept, and its defaults.
+const FEEDS = [
+  { n: 1, chat: 'FEED_CHAT_ID', key: 'feed', alerted: 'feed_alerted', def: { sports: ['ncaaf'], min: 13, on: true } },
+  { n: 2, chat: 'FEED2_CHAT_ID', key: 'feed2', alerted: 'feed2_alerted', def: { sports: ['ncaaf'], min: 11, on: true } },
+];
 
-async function getFeed(env) {
-  try { return { ...FEED_DEFAULT, ...JSON.parse((await env.ALERTS.get('feed')) || '{}') }; } catch (e) { return { ...FEED_DEFAULT }; }
+async function getFeed(env, F) {
+  try { return { ...F.def, ...JSON.parse((await env.ALERTS.get(F.key)) || '{}') }; } catch (e) { return { ...F.def }; }
 }
 const feedLabel = (f) => `${f.sports.length ? f.sports.map((s) => LEAGUE_NAME[s]).join(', ') : 'no sports'} · ${f.min}+ moves`;
 
-async function postFeed(env, group, feed, plays, now) {
+async function postFeed(env, group, F, feed, plays, now) {
   const match = plays.filter((p) => feed.sports.includes(p.lg) && p.steam + p.rlm >= feed.min);
-  const key = `feed_alerted:${group.name}`;
+  const key = `${F.alerted}:${group.name}`;
   const alerted = JSON.parse((await env.ALERTS.get(key)) || '{}');
   let changed = false;
   for (const [id, until] of Object.entries(alerted)) if (until < now) { delete alerted[id]; changed = true; }
@@ -339,7 +348,7 @@ async function postFeed(env, group, feed, plays, now) {
     const sports = [...new Set(fresh.map((p) => LEAGUE_NAME[p.lg]))].join(' / ');
     const title = `🎯 <b>${sports} ${feed.min}+ SHARP ${fresh.length === 1 ? 'PLAY' : `PLAYS (${fresh.length})`}</b>`;
     for (const text of messages(title, fresh, now, FOOTER)) {
-      if (!(await tg(env, 'sendMessage', { chat_id: env.FEED_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true })).ok) break;
+      if (!(await tg(env, 'sendMessage', { chat_id: env[F.chat], text, parse_mode: 'HTML', disable_web_page_preview: true })).ok) break;
       await sleep(1100);
     }
     for (const p of fresh) alerted[p.id] = Date.parse(p.t) + 2 * 864e5;
@@ -349,12 +358,13 @@ async function postFeed(env, group, feed, plays, now) {
 }
 
 // The settings panel: a message with buttons in your private chat with the bot.
-function feedPanel(env, f) {
-  const text = `🎯 <b>Filtered feed settings</b>\n` +
-    `The second channel only gets plays matching:\n<b>${escHtml(feedLabel(f))}</b>${f.on ? '' : ' <i>(paused)</i>'}\n\n` +
-    (env.FEED_CHAT_ID ? 'Tap a sport to turn it on or off. Use − / + for the minimum sharp moves.' : '⚠️ FEED_CHAT_ID isn\'t set in Cloudflare yet, so nothing is posted.') +
+// Button data is "<feed number>|<action>"; older panels sent just the action, meaning feed 1.
+function feedPanel(env, F, f) {
+  const text = `🎯 <b>Filtered feed ${F.n} settings</b>\n` +
+    `This channel only gets plays matching:\n<b>${escHtml(feedLabel(f))}</b>${f.on ? '' : ' <i>(paused)</i>'}\n\n` +
+    (env[F.chat] ? 'Tap a sport to turn it on or off. Use − / + for the minimum sharp moves.' : `⚠️ ${F.chat} isn't set in Cloudflare yet, so nothing is posted.`) +
     `\nThe main channel still gets every ${ALERT_MOVES}+ play.`;
-  const btn = (t, d) => ({ text: t, callback_data: d });
+  const btn = (t, d) => ({ text: t, callback_data: d === 'noop' ? d : `${F.n}|${d}` });
   const sp = FEED_SPORTS.map((s) => btn(`${f.sports.includes(s) ? '✅' : '▫️'} ${LEAGUE_NAME[s]}`, `s:${s}`));
   return {
     text, parse_mode: 'HTML',
@@ -379,10 +389,17 @@ async function telegramUpdate(env, u) {
     return say(admins.length ? `This bot only takes settings from its admins.\nYour Telegram ID is <code>${from.id}</code>: send it to the owner if you should have access.`
       : `Your Telegram ID is <code>${from.id}</code>.\nAdd it in Cloudflare as <b>TELEGRAM_ADMIN_ID</b> (Worker → Settings → Variables and Secrets), then send /settings here.`);
   }
-  const f = await getFeed(env);
-  if (!q) return tg(env, 'sendMessage', { chat_id: chat.id, ...feedPanel(env, f) });
+  if (!q) {
+    // Feed 1's panel always (it explains setup); feed 2's once its channel is set.
+    for (const F of FEEDS) {
+      if (F.n === 1 || env[F.chat]) await tg(env, 'sendMessage', { chat_id: chat.id, ...feedPanel(env, F, await getFeed(env, F)) });
+    }
+    return;
+  }
 
-  const d = q.data || '';
+  const [n, d] = (q.data || '').includes('|') ? q.data.split('|') : ['1', q.data || ''];
+  const F = FEEDS.find((x) => String(x.n) === n) || FEEDS[0];
+  const f = await getFeed(env, F);
   const changes = d.startsWith('s:') || d.startsWith('m:') || d === 'p';
   let note = '';
   if (d.startsWith('s:')) {
@@ -393,12 +410,12 @@ async function telegramUpdate(env, u) {
   } else if (d === 'p') {
     f.on = !f.on;
   } else if (d === 't') {
-    const ok = !!env.FEED_CHAT_ID && (await tg(env, 'sendMessage', { chat_id: env.FEED_CHAT_ID, text: `✅ <b>Filtered feed connected.</b>\nThis channel gets: <b>${escHtml(feedLabel(f))}</b>${f.on ? '' : ' (paused)'}\n${FOOTER}`, parse_mode: 'HTML', disable_web_page_preview: true })).ok;
-    note = ok ? 'Test post sent.' : 'Test post failed: check FEED_CHAT_ID, and that the bot is an admin of that channel.';
+    const ok = !!env[F.chat] && (await tg(env, 'sendMessage', { chat_id: env[F.chat], text: `✅ <b>Filtered feed connected.</b>\nThis channel gets: <b>${escHtml(feedLabel(f))}</b>${f.on ? '' : ' (paused)'}\n${FOOTER}`, parse_mode: 'HTML', disable_web_page_preview: true })).ok;
+    note = ok ? 'Test post sent.' : `Test post failed: check ${F.chat}, and that the bot is an admin of that channel.`;
   }
-  if (changes) await env.ALERTS.put('feed', JSON.stringify(f));
+  if (changes) await env.ALERTS.put(F.key, JSON.stringify(f));
   await tg(env, 'answerCallbackQuery', { chat_id: undefined, callback_query_id: q.id, text: note || undefined, show_alert: !!note });
-  if (changes) await tg(env, 'editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...feedPanel(env, f) });
+  if (changes) await tg(env, 'editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...feedPanel(env, F, f) });
 }
 
 // Shared secret so only Telegram can call the webhook: derived from the bot token, nothing to set.
@@ -413,7 +430,7 @@ async function ensureWebhook(env) {
   const r = await tg(env, 'setWebhook', { chat_id: undefined, url: `${WORKER_URL}/tg`, secret_token: secret, allowed_updates: ['message', 'callback_query'] });
   if (!r.ok) return;
   await env.ALERTS.put('webhook', secret);
-  await tg(env, 'setMyCommands', { chat_id: undefined, commands: [{ command: 'settings', description: 'Filtered feed: sports and minimum sharp moves' }], scope: { type: 'all_private_chats' } });
+  await tg(env, 'setMyCommands', { chat_id: undefined, commands: [{ command: 'settings', description: 'Filtered feeds: sports and minimum sharp moves' }], scope: { type: 'all_private_chats' } });
 }
 
 // A check looked logged out (a 401, or too few games with PRO data). Those happen as one-off
@@ -454,7 +471,7 @@ async function tokenProblem(env, err) {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    // Telegram webhook (the filtered feed's settings buttons).
+    // Telegram webhook (the filtered feeds' settings buttons).
     if (request.method === 'POST' && new URL(request.url).pathname === '/tg') {
       if (!env.TELEGRAM_BOT_TOKEN || !env.ALERTS || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== (await webhookSecret(env))) return new Response('no', { status: 403 });
       try { await telegramUpdate(env, await request.json()); } catch (e) { console.log('Telegram update failed:', e.message || e); }
@@ -473,9 +490,10 @@ export default {
       out.board_problem = (await env.ALERTS?.get('board_error')) || null;
       out.last_login_problem = JSON.parse((await env.ALERTS?.get('login_check')) || 'null');
       out.hello = (await env.ALERTS?.get('hello')) || null;
-      out.feed = env.ALERTS ? await getFeed(env) : null;
+      out.feed = env.ALERTS ? await getFeed(env, FEEDS[0]) : null;
+      out.feed2 = env.ALERTS ? await getFeed(env, FEEDS[1]) : null;
       out.feed_settings_chat = !!(await env.ALERTS?.get('webhook'));
-      out.configured = { AN_TOKEN: !!env.AN_TOKEN, TELEGRAM_BOT_TOKEN: !!env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: !!env.TELEGRAM_CHAT_ID, FEED_CHAT_ID: !!env.FEED_CHAT_ID, TELEGRAM_ADMIN_ID: !!env.TELEGRAM_ADMIN_ID, ALERTS: !!env.ALERTS };
+      out.configured = { AN_TOKEN: !!env.AN_TOKEN, TELEGRAM_BOT_TOKEN: !!env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: !!env.TELEGRAM_CHAT_ID, FEED_CHAT_ID: !!env.FEED_CHAT_ID, FEED2_CHAT_ID: !!env.FEED2_CHAT_ID, TELEGRAM_ADMIN_ID: !!env.TELEGRAM_ADMIN_ID, ALERTS: !!env.ALERTS };
       return new Response(JSON.stringify(out, null, 2), { headers: { ...cors, 'Content-Type': 'application/json' } });
     }
     if (request.method !== 'POST') return reply(405, { state: 'error', message: 'Use POST' });
