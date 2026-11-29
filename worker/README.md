@@ -59,6 +59,14 @@ The main channel still gets every 8+ play.
    and **Test post** to check the channel is connected. Changes apply on the next check (≤3 min).
 
 The Worker connects the settings chat to Telegram on its own within 3 minutes of deploying.
+
+### A second filtered feed
+
+Want two filtered channels (e.g. **NCAAF 13+** and **NCAAF 11+**)? Create another channel, add the
+bot as an admin, and add `FEED2_CHAT_ID` (Text) with its `@name` or `-100…` id. **Deploy**. Now
+`/settings` sends two panels, **Filtered feed 1** and **Filtered feed 2**, each with its own buttons.
+Feed 2 starts at NCAAF 11+. Each channel posts a play once, so a 13+ play shows up in both channels.
+
 Only accounts listed in `TELEGRAM_ADMIN_ID` can change the settings. To add someone, have them send
 `/settings` to the bot (it replies with their ID), then add it after yours with a comma: `111, 222`.
 
