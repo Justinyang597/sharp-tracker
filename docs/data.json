@@ -1,4 +1,4 @@
-{"updated":"2026-12-07T05:16:04+00:00","token_error":null,"rows":[
+{"updated":"2026-12-07T15:18:12+00:00","token_error":null,"rows":[
 {"id":"ncaaf-283134-spread-away","lg":"ncaaf","d":"20251214","t":"2025-12-14T01:00:00.000Z","a":"BOISE","h":"WASH","m":"spread","s":"away","pick":"BOISE","line":10,"odds":-110,"book":15,"steam":2,"rlm":3,"str":0.8,"as":10,"hs":38,"st":"complete","r":"L"},
 {"id":"ncaaf-283146-spread-home","lg":"ncaaf","d":"20251217","t":"2025-12-17T02:00:00.000Z","a":"TROY","h":"JVST","m":"spread","s":"home","pick":"JVST","line":-3.5,"odds":-188,"book":15,"steam":6,"rlm":0,"str":0.8,"as":13,"hs":17,"st":"complete","r":"W"},
 {"id":"ncaaf-283146-total-under","lg":"ncaaf","d":"20251217","t":"2025-12-17T02:00:00.000Z","a":"TROY","h":"JVST","m":"total","s":"under","pick":"under","line":47.5,"odds":-108,"book":15,"steam":3,"rlm":3,"str":0.8,"as":13,"hs":17,"st":"complete","r":"W"},
@@ -6702,5 +6702,11 @@
 {"id":"nfl-291020-spread-home","lg":"nfl","d":"20261207","t":"2026-12-07T01:20:00.000Z","a":"HOU","h":"PIT","m":"spread","s":"home","pick":"PIT","line":2,"odds":-107,"book":15,"steam":8,"rlm":0,"str":1,"as":10,"hs":13,"st":"complete","r":"W"},
 {"id":"nfl-291020-total-under","lg":"nfl","d":"20261207","t":"2026-12-07T01:20:00.000Z","a":"HOU","h":"PIT","m":"total","s":"under","pick":"under","line":36.5,"odds":-109,"book":15,"steam":6,"rlm":8,"str":1,"as":10,"hs":13,"st":"complete","r":"W"},
 {"id":"nba-309997-spread-home","lg":"nba","d":"20261207","t":"2026-12-07T02:00:00.000Z","a":"SAC","h":"DEN","m":"spread","s":"home","pick":"DEN","line":-14.5,"odds":-106,"book":15,"steam":5,"rlm":1,"str":0.8,"as":102,"hs":115,"st":"complete","r":"L"},
-{"id":"ncaaf-290431-total-under","lg":"ncaaf","d":"20261212","t":"2026-12-12T20:00:00.000Z","a":"NAVY","h":"ARMY","m":"total","s":"under","pick":"under","line":37.5,"odds":-103,"book":15,"steam":3,"rlm":4,"str":1,"as":null,"hs":null,"st":"scheduled","r":null}
+{"id":"ncaab-298174-total-under","lg":"ncaab","d":"20261208","t":"2026-12-08T00:00:00.000Z","a":"NCCU","h":"VCU","m":"total","s":"under","pick":"under","line":140.5,"odds":-112,"book":15,"steam":3,"rlm":2,"str":0.8,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"ncaab-298176-total-under","lg":"ncaab","d":"20261208","t":"2026-12-08T00:00:00.000Z","a":"MHU","h":"COPP","m":"total","s":"under","pick":"under","line":129.5,"odds":-108,"book":15,"steam":4,"rlm":2,"str":0.9,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"nhl-293781-total-under","lg":"nhl","d":"20261208","t":"2026-12-08T00:00:00.000Z","a":"NJ","h":"NYR","m":"total","s":"under","pick":"under","line":6.5,"odds":-129,"book":15,"steam":3,"rlm":2,"str":0.9,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"nhl-293782-total-under","lg":"nhl","d":"20261208","t":"2026-12-08T00:00:00.000Z","a":"CBJ","h":"TB","m":"total","s":"under","pick":"under","line":5.5,"odds":104,"book":15,"steam":3,"rlm":2,"str":0.8,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"nba-310001-total-under","lg":"nba","d":"20261208","t":"2026-12-08T01:00:00.000Z","a":"BKN","h":"CHI","m":"total","s":"under","pick":"under","line":228.5,"odds":-109,"book":15,"steam":3,"rlm":2,"str":0.8,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"ncaab-302298-total-under","lg":"ncaab","d":"20261208","t":"2026-12-08T01:00:00.000Z","a":"WM","h":"MISS","m":"total","s":"under","pick":"under","line":155.5,"odds":-106,"book":15,"steam":4,"rlm":2,"str":0.7,"as":null,"hs":null,"st":"scheduled","r":null},
+{"id":"ncaaf-290431-total-under","lg":"ncaaf","d":"20261212","t":"2026-12-12T20:00:00.000Z","a":"NAVY","h":"ARMY","m":"total","s":"under","pick":"under","line":37.5,"odds":-112,"book":15,"steam":3,"rlm":4,"str":1,"as":null,"hs":null,"st":"scheduled","r":null}
 ]}
