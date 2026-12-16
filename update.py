@@ -159,6 +159,20 @@ def rows_for(league, game):
     return out
 
 
+def game_lookup(token, game_id):
+    """One game by id (status, score). Used for games the schedule queries no longer return:
+    Action Network moves a finished college football game out of the current week's list."""
+    req = urllib.request.Request(f"https://api.actionnetwork.com/web/v2/games/{game_id}/static", headers={
+        "authorization": token, "accept": "application/json", "user-agent": UA,
+        "origin": "https://www.actionnetwork.com", "referer": "https://www.actionnetwork.com/",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except (urllib.error.URLError, ValueError):
+        return None
+
+
 def game_state(league, game):
     """Status and final score for a game, keyed like the start of a row id."""
     done = game.get("status") in ("complete", "closed")
@@ -292,12 +306,28 @@ def main():
     # update the status, score and result so it doesn't sit "scheduled" forever.
     fresh_ids = {r["id"] for r in new_rows}
     regraded = 0
+    now = datetime.now(timezone.utc)
+    looked_up = {}  # "league-gameid" -> game state, for games fetched one by one
     for r in rows.values():
         if r["id"] in fresh_ids or r.get("r"):
             continue
-        gs = games_state.get(r["id"].rsplit("-", 2)[0])
+        key = r["id"].rsplit("-", 2)[0]
+        gs = games_state.get(key)
         if not gs:
-            continue
+            # Not in any schedule we pulled, though it should have ended by now (started 4+ hours
+            # ago, within the last 30 days): look the game up by id, once per game, at most 40.
+            began = datetime.fromisoformat(r["t"].replace("Z", "+00:00")) if r.get("t") else None
+            if not began or not (now - timedelta(days=30) < began < now - timedelta(hours=4)):
+                continue
+            if key not in looked_up:
+                if len(looked_up) >= 40:
+                    continue
+                g = game_lookup(token, key.split("-", 1)[1])
+                looked_up[key] = game_state(r["lg"], g)[1] if g and g.get("id") else None
+                time.sleep(0.15)
+            gs = looked_up[key]
+            if not gs:
+                continue
         r["st"], r["as"], r["hs"] = gs["st"], gs["as"], gs["hs"]
         if gs["done"]:
             r["r"] = grade(r["m"], r["s"], r["line"], gs["as"], gs["hs"])
@@ -308,7 +338,7 @@ def main():
 
     graded = sum(1 for r in out if r.get("r"))
     print(f"{start}..{end}: {seen} games ({with_pro} with PRO data), {len(new_rows)} bets with {MIN_MOVES}+ moves; "
-          f"{len(out) - before} new, {regraded} older plays graded. "
+          f"{len(out) - before} new, {regraded} older plays graded ({len(looked_up)} games looked up by id). "
           f"Total {len(out)} bets, {graded} graded.")
     for e in errors[:10]:
         print("warning:", e)
